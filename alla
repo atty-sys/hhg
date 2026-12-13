@@ -1,0 +1,825 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+// УКАЖИ НОМЕР АЛЛЫ: код страны и номер, без +, пробелов и скобок.
+// Пример: 79991234567
+const PHONE = '';
+
+// Куда сервер сохраняет отзывы.
+const REVIEWS_FILE =
+  process.env.REVIEWS_FILE || path.join(__dirname, 'reviews.json');
+
+const PORT = process.env.PORT || 3000;
+
+function readReviews() {
+  if (!fs.existsSync(REVIEWS_FILE)) return [];
+
+  const data = JSON.parse(fs.readFileSync(REVIEWS_FILE, 'utf8'));
+
+  if (!Array.isArray(data)) {
+    throw new Error('Неверный формат файла отзывов');
+  }
+
+  return data;
+}
+
+function saveReviews(reviews) {
+  fs.mkdirSync(path.dirname(REVIEWS_FILE), { recursive: true });
+  fs.writeFileSync(
+    REVIEWS_FILE,
+    JSON.stringify(reviews, null, 2),
+    'utf8'
+  );
+}
+
+function sendJson(res, status, data) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+
+  res.end(JSON.stringify(data));
+}
+
+const html = `<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff8f6">
+  <meta name="description" content="Мастер маникюра Алла. Маникюр, покрытие лаком и гель-лаком, дизайн ногтей.">
+  <title>Алла — мастер маникюра</title>
+
+  <style>
+    :root {
+      --ink: #30242a;
+      --muted: #77666e;
+      --rose: #ad617a;
+      --dark-rose: #87465d;
+      --light: #fff8f6;
+      --card: #ffffff;
+      --line: #f0dfe2;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--light);
+      color: var(--ink);
+      font-family: Arial, sans-serif;
+      line-height: 1.6;
+    }
+
+    a { color: inherit; }
+
+    .container {
+      width: min(1100px, calc(100% - 36px));
+      margin: auto;
+    }
+
+    header {
+      background: rgba(255, 248, 246, .96);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .header-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .logo {
+      font-family: Georgia, serif;
+      font-size: 25px;
+      font-weight: bold;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .logo span { color: var(--rose); }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 18px;
+    }
+
+    nav a {
+      font-size: 14px;
+      font-weight: bold;
+      text-decoration: none;
+    }
+
+    nav a:hover { color: var(--rose); }
+
+    .hero {
+      padding: 76px 0 82px;
+      overflow: hidden;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      align-items: center;
+      gap: 60px;
+    }
+
+    .eyebrow {
+      color: var(--rose);
+      font-size: 12px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 {
+      font-family: Georgia, serif;
+      line-height: 1.16;
+    }
+
+    h1 {
+      margin: 18px 0;
+      font-size: clamp(42px, 6vw, 72px);
+      font-weight: normal;
+    }
+
+    h1 em {
+      color: var(--rose);
+      font-weight: normal;
+    }
+
+    .hero p {
+      max-width: 500px;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 28px;
+    }
+
+    .button {
+      display: inline-flex;
+      min-height: 48px;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 22px;
+      border: 1px solid var(--rose);
+      border-radius: 8px;
+      background: var(--rose);
+      color: white;
+      font: inherit;
+      font-weight: bold;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .button:hover { background: var(--dark-rose); }
+
+    .button.secondary {
+      background: transparent;
+      color: var(--dark-rose);
+    }
+
+    .button.secondary:hover { background: #f8e9eb; }
+
+    .hero-art {
+      min-height: 370px;
+      display: grid;
+      place-items: center;
+      padding: 30px;
+      border-radius: 48% 48% 12px 12px;
+      background: #eed4d6;
+      text-align: center;
+    }
+
+    .art-inner {
+      width: 100%;
+      padding: 36px 20px;
+      border: 1px solid rgba(135, 70, 93, .35);
+      border-radius: 48% 48% 8px 8px;
+    }
+
+    .art-icon { font-size: 66px; }
+
+    .art-title {
+      margin-top: 12px;
+      color: var(--dark-rose);
+      font-family: Georgia, serif;
+      font-size: 30px;
+    }
+
+    .art-text {
+      color: var(--dark-rose);
+      font-size: 12px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    section { padding: 76px 0; }
+
+    .white { background: #fff; }
+
+    .section-title {
+      margin: 10px 0 12px;
+      font-size: clamp(34px, 5vw, 48px);
+      font-weight: normal;
+    }
+
+    .section-text {
+      max-width: 600px;
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 32px;
+    }
+
+    .card {
+      padding: 25px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--card);
+    }
+
+    .card-icon { font-size: 27px; }
+
+    .card h3 {
+      margin: 15px 0 10px;
+      font-size: 22px;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .price {
+      display: block;
+      margin-top: 16px;
+      color: var(--rose);
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    .about-grid, .review-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      align-items: start;
+    }
+
+    .about-box {
+      padding: 30px;
+      border-radius: 12px;
+      background: #f8e9e9;
+    }
+
+    .about-box p { color: var(--muted); }
+
+    .review-list {
+      display: grid;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    .review {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: white;
+      overflow-wrap: anywhere;
+    }
+
+    .review-top {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .stars { color: #cb8e59; }
+
+    .review p {
+      margin: 8px 0;
+      white-space: pre-wrap;
+    }
+
+    .review small { color: var(--muted); }
+
+    form {
+      padding: 25px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: white;
+    }
+
+    form h3 {
+      margin-top: 0;
+      font-size: 25px;
+    }
+
+    label {
+      display: block;
+      margin: 16px 0 6px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    input, textarea, select {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #decdd0;
+      border-radius: 7px;
+      background: white;
+      color: var(--ink);
+      font: inherit;
+    }
+
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+
+    input:focus, textarea:focus, select:focus {
+      outline: 2px solid #e8b8c6;
+      border-color: var(--rose);
+    }
+
+    form .button {
+      width: 100%;
+      margin-top: 18px;
+    }
+
+    #form-message {
+      min-height: 24px;
+      margin: 10px 0 0;
+      font-size: 14px;
+    }
+
+    .contact {
+      padding: 64px 20px;
+      border-radius: 16px;
+      background: #f2dadd;
+      text-align: center;
+    }
+
+    .contact p { color: #69555f; }
+
+    footer {
+      padding: 25px 0;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      text-align: center;
+      font-size: 14px;
+    }
+
+    @media (max-width: 700px) {
+      .header-inner {
+        padding: 14px 0;
+        align-items: flex-start;
+      }
+
+      nav { gap: 8px 12px; }
+
+      .hero { padding: 48px 0; }
+
+      .hero-grid, .about-grid, .review-grid {
+        grid-template-columns: 1fr;
+        gap: 28px;
+      }
+
+      .hero-art { min-height: 270px; }
+
+      .cards { grid-template-columns: 1fr; }
+
+      section { padding: 55px 0; }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="container header-inner">
+      <a class="logo" href="#top">alla<span>.</span> nails</a>
+
+      <nav aria-label="Навигация">
+        <a href="#services">Услуги</a>
+        <a href="#about">О мастере</a>
+        <a href="#reviews">Отзывы</a>
+        <a href="#contact">Запись</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">Мастер маникюра · Алла</div>
+
+          <h1>Красота начинается <em>с деталей</em></h1>
+
+          <p>
+            Аккуратный маникюр, красивое покрытие и дизайн,
+            который подходит именно вам.
+          </p>
+
+          <div class="actions">
+            <button class="button book-button" type="button">
+              Записаться
+            </button>
+
+            <a class="button secondary" href="#services">
+              Посмотреть услуги
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-art" aria-hidden="true">
+          <div class="art-inner">
+            <div class="art-icon">✿</div>
+            <div class="art-title">Alla Nails</div>
+            <div class="art-text">маникюр с заботой</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section id="services" class="white">
+      <div class="container">
+        <div class="eyebrow">Выберите своё</div>
+        <h2 class="section-title">Услуги</h2>
+        <p class="section-text">
+          От аккуратного маникюра без покрытия до яркого дизайна.
+          Стоимость и свободное время уточняйте при записи.
+        </p>
+
+        <div class="cards">
+          <article class="card">
+            <div class="card-icon">✧</div>
+            <h3>Маникюр без покрытия</h3>
+            <p>Обработка ногтей и кутикулы, придание аккуратной формы.</p>
+            <span class="price">Стоимость уточняйте</span>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">♡</div>
+            <h3>Покрытие обычным лаком</h3>
+            <p>Маникюр и покрытие классическим лаком выбранного оттенка.</p>
+            <span class="price">Стоимость уточняйте</span>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">✿</div>
+            <h3>Покрытие гель-лаком</h3>
+            <p>Маникюр и покрытие гель-лаком с цветом на ваш выбор.</p>
+            <span class="price">Стоимость уточняйте</span>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">◇</div>
+            <h3>Французский маникюр</h3>
+            <p>Классический или цветной френч для нежного образа.</p>
+            <span class="price">Стоимость уточняйте</span>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">✦</div>
+            <h3>Дизайн ногтей</h3>
+            <p>Акценты, блёстки и другие детали по вашему желанию.</p>
+            <span class="price">Стоимость уточняйте</span>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">☾</div>
+            <h3>Снятие покрытия</h3>
+            <p>Снятие предыдущего покрытия перед новым маникюром.</p>
+            <span class="price">Стоимость уточняйте</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="about">
+      <div class="container about-grid">
+        <div>
+          <div class="eyebrow">Приятно познакомиться</div>
+          <h2 class="section-title">Мастер Алла</h2>
+          <p class="section-text">
+            Помогу выбрать форму, цвет и дизайн. Напишите мне,
+            чтобы обсудить услугу и записаться на удобное время.
+          </p>
+
+          <div class="actions">
+            <button class="button book-button" type="button">
+              Написать Алле
+            </button>
+          </div>
+        </div>
+
+        <div class="about-box">
+          <h3>Как записаться?</h3>
+          <p>1. Нажмите кнопку записи.</p>
+          <p>2. Напишите, какой маникюр хотите.</p>
+          <p>3. Согласуйте удобные дату, время и стоимость.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="reviews" class="white">
+      <div class="container review-grid">
+        <div>
+          <div class="eyebrow">Ваше мнение важно</div>
+          <h2 class="section-title">Отзывы клиентов</h2>
+          <p class="section-text">
+            Здесь можно поделиться впечатлением после посещения.
+          </p>
+
+          <div id="review-list" class="review-list" aria-live="polite">
+            Загрузка отзывов...
+          </div>
+        </div>
+
+        <form id="review-form">
+          <h3>Оставить отзыв</h3>
+
+          <label for="name">Ваше имя</label>
+          <input
+            id="name"
+            name="name"
+            maxlength="40"
+            placeholder="Как к вам обращаться?"
+            required
+          >
+
+          <label for="rating">Оценка</label>
+          <select id="rating" name="rating">
+            <option value="5">★★★★★ — отлично</option>
+            <option value="4">★★★★☆ — хорошо</option>
+            <option value="3">★★★☆☆ — нормально</option>
+            <option value="2">★★☆☆☆ — плохо</option>
+            <option value="1">★☆☆☆☆ — очень плохо</option>
+          </select>
+
+          <label for="text">Отзыв</label>
+          <textarea
+            id="text"
+            name="text"
+            maxlength="500"
+            placeholder="Расскажите о вашем впечатлении"
+            required
+          ></textarea>
+
+          <button class="button" type="submit">Отправить отзыв</button>
+          <p id="form-message" role="status"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="contact">
+      <div class="container">
+        <div class="contact">
+          <div class="eyebrow">Пора порадовать себя</div>
+          <h2 class="section-title">Запишитесь на маникюр</h2>
+          <p>Напишите Алле, чтобы узнать стоимость и свободное время.</p>
+
+          <button class="button book-button" type="button">
+            Написать в WhatsApp
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">Алла · мастер маникюра</div>
+  </footer>
+
+  <script>
+    const PHONE = ${JSON.stringify(PHONE).replace(/</g, '\\u003c')};
+
+    document.querySelectorAll('.book-button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        if (!PHONE) {
+          alert('Номер для записи пока не указан. Укажите его в коде сайта.');
+          return;
+        }
+
+        const message = encodeURIComponent(
+          'Здравствуйте, Алла! Хочу записаться на маникюр.'
+        );
+
+        window.open(
+          'https://wa.me/' + PHONE + '?text=' + message,
+          '_blank',
+          'noopener,noreferrer'
+        );
+      });
+    });
+
+    const list = document.getElementById('review-list');
+    const form = document.getElementById('review-form');
+    const formMessage = document.getElementById('form-message');
+
+    function renderReviews(reviews) {
+      list.replaceChildren();
+
+      if (!reviews.length) {
+        list.textContent = 'Пока отзывов нет. Оставьте первый!';
+        return;
+      }
+
+      reviews.forEach(function (review) {
+        const card = document.createElement('article');
+        card.className = 'review';
+
+        const top = document.createElement('div');
+        top.className = 'review-top';
+
+        const name = document.createElement('strong');
+        name.textContent = review.name;
+
+        const stars = document.createElement('span');
+        stars.className = 'stars';
+        stars.textContent =
+          '★'.repeat(review.rating) + '☆'.repeat(5 - review.rating);
+
+        const text = document.createElement('p');
+        text.textContent = review.text;
+
+        const date = document.createElement('small');
+        date.textContent = new Date(review.date).toLocaleDateString('ru-RU');
+
+        top.append(name, stars);
+        card.append(top, text, date);
+        list.append(card);
+      });
+    }
+
+    async function loadReviews() {
+      try {
+        const response = await fetch('/api/reviews');
+
+        if (!response.ok) throw new Error('Ошибка загрузки');
+
+        const reviews = await response.json();
+        renderReviews(reviews);
+      } catch (error) {
+        list.textContent = 'Не удалось загрузить отзывы. Попробуйте позже.';
+      }
+    }
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+
+      const button = form.querySelector('button');
+      button.disabled = true;
+      formMessage.textContent = 'Отправляем...';
+
+      try {
+        const response = await fetch('/api/reviews', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: form.elements.name.value,
+            rating: Number(form.elements.rating.value),
+            text: form.elements.text.value
+          })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || 'Не удалось отправить отзыв');
+        }
+
+        form.reset();
+        formMessage.textContent = 'Спасибо! Отзыв опубликован.';
+        await loadReviews();
+      } catch (error) {
+        formMessage.textContent =
+          error.message || 'Ошибка соединения с сервером.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    loadReviews();
+  </script>
+</body>
+</html>`;
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+
+  if (req.method === 'GET' && url.pathname === '/') {
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff'
+    });
+
+    return res.end(html);
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/reviews') {
+    try {
+      return sendJson(res, 200, readReviews().slice(0, 200));
+    } catch (error) {
+      console.error(error);
+      return sendJson(res, 500, { error: 'Не удалось загрузить отзывы' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/reviews') {
+    let body = '';
+    let tooLarge = false;
+
+    req.setEncoding('utf8');
+
+    req.on('data', (chunk) => {
+      body += chunk;
+
+      if (body.length > 10000) {
+        tooLarge = true;
+        body = '';
+      }
+    });
+
+    req.on('end', () => {
+      if (tooLarge) {
+        return sendJson(res, 413, { error: 'Слишком большой запрос' });
+      }
+
+      let data;
+
+      try {
+        data = JSON.parse(body);
+      } catch {
+        return sendJson(res, 400, { error: 'Неверный формат данных' });
+      }
+
+      const name = typeof data.name === 'string' ? data.name.trim() : '';
+      const text = typeof data.text === 'string' ? data.text.trim() : '';
+      const rating = Number(data.rating);
+
+      if (
+        name.length < 1 ||
+        name.length > 40 ||
+        text.length < 1 ||
+        text.length > 500 ||
+        !Number.isInteger(rating) ||
+        rating < 1 ||
+        rating > 5
+      ) {
+        return sendJson(res, 400, {
+          error: 'Проверьте имя, оценку и текст отзыва.'
+        });
+      }
+
+      try {
+        const reviews = readReviews();
+
+        reviews.unshift({
+          name,
+          text,
+          rating,
+          date: new Date().toISOString()
+        });
+
+        saveReviews(reviews);
+
+        return sendJson(res, 201, { success: true });
+      } catch (error) {
+        console.error(error);
+        return sendJson(res, 500, {
+          error: 'Не удалось сохранить отзыв.'
+        });
+      }
+    });
+
+    return;
+  }
+
+  sendJson(res, 404, { error: 'Страница не найдена' });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('Сайт запущен на порту ' + PORT);
+});
